@@ -1,0 +1,315 @@
+% ============================================================
+% Report: Topic 9 Question Answering (QA) -- Theory, Algorithms & Local RAG Demo
+% Students: Chekirine Mohamed Cherif / Chouireb Akram Abdelkrim
+% Compile: pdflatex / xelatex / tectonic Report_Topic9_QA_RAG_EN.tex
+% ============================================================
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.4cm,top=2.6cm,bottom=2.6cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+\hypersetup{pdftitle={Topic 9: Question Answering (QA) -- Theory, Algorithms and Local RAG Demo},
+  pdfauthor={Chekirine Mohamed Cherif and Chouireb Akram Abdelkrim},
+  pdfsubject={Question Answering project -- QA theory report and local RAG code explanation}}
+\definecolor{navy}{HTML}{1E3A8A}
+\definecolor{teal}{HTML}{0F766E}
+\definecolor{lightgrey}{HTML}{F1F5F9}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{lightgrey},frame=single,rulecolor=\color{gray!40},
+  breaklines=true,columns=fullflexible,keepspaces=true,showstringspaces=false,
+  xleftmargin=6pt,xrightmargin=6pt,framesep=5pt,aboveskip=6pt,belowskip=8pt}
+\captionsetup{font=small,labelfont={bf,color=navy}}
+\setlist[itemize]{leftmargin=*,itemsep=2pt,topsep=4pt}
+\setlist[enumerate]{leftmargin=*,itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.12}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small Topic 9 --- Question Answering \& Local RAG}
+\fancyhead[R]{\small Chekirine M.~C. \& Chouireb A.~A.}
+\fancyfoot[C]{\small \thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+
+\title{\vspace{-1.2cm}\color{navy}\bfseries Topic 9: Question Answering (QA) ---\\ Theory, Algorithms \& Local RAG Demo}
+\author{Project Report \\[4pt] \large Chekirine Mohamed Cherif \\[2pt] \large Chouireb Akram Abdelkrim}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent This report accompanies one exported project consisting of a lecture
+presentation, \emph{Topic 9: Question Answering (QA) --- Theory, Algorithms \&
+Demo}, and its companion notebook implementing a local retrieval-augmented
+generation (RAG) system. The presentation formalises question answering as
+$P(a \mid q, C)$, motivates the modern retriever+reader decomposition, derives
+lexical scoring from TF-IDF to Okapi BM25, and surveys BERT span prediction, DPR,
+reciprocal rank fusion and RAG marginalisation. The notebook implements the
+practical core of that pipeline end-to-end for Arabic and English documents:
+bilingual text normalisation, a document loader/chunker for \texttt{.docx},
+\texttt{.pdf}, \texttt{.txt} and \texttt{.md} files, an Okapi BM25 retriever
+returning the top-4 chunks, and a generative reader based on the open-source
+Qwen2.5-3B-Instruct model (no API key required), with an extractive fallback when
+no GPU/model is available. The report explains the theory, maps each presentation
+concept to its implementation (stating plainly which surveyed methods are
+\emph{not} re-implemented in the demo), explains the code cell by cell, and
+documents a local verification run of the retriever and fallback reader.
+\end{abstract}
+
+\tableofcontents
+\vspace{0.3cm}
+
+% ================================
+\section{Project contents}
+% ================================
+
+\begin{table}[h]
+\centering
+\caption{Files of this project.}
+\label{tab:contents}
+\small
+\begin{tabular}{@{}p{3.0cm}p{11.7cm}@{}}
+\toprule
+\textbf{Folder} & \textbf{Content} \\
+\midrule
+\texttt{presentation/} & \texttt{Topic\_9\_Question\_Answering\_QA\_Theory\_Algorithms\_Demo.html} --- the Topic~9 lecture/demo deck (self-contained HTML). \\
+\texttt{code/} & \texttt{qa\_system\_demo.ipynb} --- the local RAG notebook, plus the same code extracted as \texttt{qa\_system\_demo.py}. \\
+\texttt{report/} & This report in LaTeX (\texttt{.tex} source + compiled \texttt{.pdf}) with references. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ================================
+\section{Part I --- The presentation: QA theory in brief}
+% ================================
+
+\subsection{Formalising question answering}
+
+Given a question $q$ and a context/corpus $C$, extractive QA seeks the answer span
+$a$ maximising $P(a \mid q, C)$. Benchmarks such as SQuAD \cite{rajpurkar2016}
+operationalise this as span selection over a provided passage. Open-domain QA
+removes the provided passage: a system must first \emph{retrieve} relevant text
+from a large corpus and then \emph{read} it to produce the answer.
+
+\subsection{Why retriever + reader?}
+
+Searching the whole corpus with a reader is infeasible, and generative models
+alone hallucinate. The standard decomposition \cite{lewis2020,karpukhin2020} is:
+\begin{enumerate}
+  \item \textbf{Retriever:} rank passages/chunks by relevance to $q$ (sparse
+        lexical BM25, or dense dual-encoders such as DPR \cite{karpukhin2020});
+  \item \textbf{Reader/generator:} predict the answer (or an answer span) from the
+        top-$k$ retrieved passages only --- grounding the output in retrieved evidence.
+\end{enumerate}
+RAG marginalises over retrieved documents $z$ \cite{lewis2020}:
+\begin{equation}
+  P(a \mid q, C) \;\approx\; \sum_{z \in \mathrm{top\text{-}}k(q)} P_{\mathrm{retr}}(z \mid q)\; P_{\mathrm{gen}}(a \mid q, z),
+  \label{eq:rag}
+\end{equation}
+and reciprocal rank fusion (RRF) is the deck's example of combining several ranked
+lists (e.g.\ sparse + dense) without score calibration.
+
+\subsection{Lexical scoring: TF-IDF to Okapi BM25}
+
+TF (term frequency) rewards terms frequent in a document; IDF
+$\log\frac{N}{n_t}$ (with $N$ documents, $n_t$ containing term $t$) discounts terms
+common everywhere. BM25 \cite{robertson2009} saturates TF and normalises by document
+length (Section~3.4 gives the exact formula and the code's parameters). It remains
+a strong, transparent, training-free baseline --- which is why the demo uses it as
+Stage~1.
+
+\subsection{BERT span prediction and evaluation}
+
+The deck then covers BERT-style readers \cite{devlin2019}: two classifiers over
+token representations predict the probability that each token starts/ends the
+answer span. Finally it discusses measuring QA quality on three levels ---
+\emph{retrieval} (are the right passages in top-$k$?), \emph{answer accuracy}
+(exact match / F1 against gold answers), and \emph{faithfulness} (is the generated
+answer supported by the retrieved evidence?). Table~\ref{tab:mapping} maps these
+presented concepts to what the demo actually implements.
+
+\begin{table}[h]
+\centering
+\caption{Presentation concepts vs.\ the demo notebook's implementation (honest mapping).}
+\label{tab:mapping}
+\small
+\begin{tabular}{@{}p{5.2cm}p{4.4cm}p{5.1cm}@{}}
+\toprule
+\textbf{Concept (presentation)} & \textbf{In the demo?} & \textbf{How} \\
+\midrule
+$P(a\mid q,C)$, retriever+reader & Yes & BM25 retriever $\rightarrow$ generative reader (Eq.~\ref{eq:rag}, simplified to top-4 conditioning). \\
+TF-IDF $\rightarrow$ Okapi BM25 & Yes & \texttt{OkapiBM25Retriever}, $k_1{=}1.5$, $b{=}0.75$, top-$k{=}4$. \\
+BERT start/end span prediction & No (surveyed only) & The demo reader is a generative LLM, not a span classifier. \\
+DPR dense retrieval, RRF & No (surveyed only) & Retrieval is purely sparse/lexical BM25. \\
+RAG marginalisation & Simplified & Single generation conditioned on the concatenated top-4 chunks (no sum over $z$). \\
+QA metrics (retrieval/accuracy/faithfulness) & Discussed only & The notebook runs qualitative sample questions; it does not compute EM/F1. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ================================
+\section{Part II --- The code: local RAG question answering notebook}
+% ================================
+
+\subsection{Setup (cells 0--2): libraries and bilingual normalisation}
+
+Cell~1 installs \texttt{python-docx}, \texttt{pypdf}, \texttt{transformers},
+\texttt{accelerate} and \texttt{torch}. Cell~2 defines the text pipeline:
+Arabic diacritics are stripped with a Unicode regex, alef variants
+(hamza-bearing alefs U+0623/U+0625/U+0622 $\to$ plain alef U+0627), final ya and
+ta marbuta (U+0629 $\to$ ha U+0647) are normalised, and
+\texttt{tokenize} extracts Latin/digit/Arabic tokens of length $>1$, removing a
+built-in Arabic+English stopword set. This normalisation is applied identically to
+documents and queries, which is essential for Arabic BM25 matching.
+
+\subsection{Document loader and chunker (cells 3--4)}
+
+\texttt{load\_file} reads \texttt{.docx} (python-docx paragraphs), \texttt{.pdf}
+(pypdf page lines), and \texttt{.txt}/\texttt{.md} files. \texttt{chunk\_paragraphs}
+packs paragraphs into chunks of at most 180 words, carrying the last paragraph of
+the previous chunk over as overlap when it is short ($<$40 words), and assigns ids
+such as \texttt{source\#chunk-12}. \texttt{load\_corpus} indexes a single file or a
+whole \texttt{docs/} directory.
+
+\textbf{Corpus resolution.} The notebook first looks for a user document
+(\texttt{TARGET\_PATH}, a thesis \texttt{.docx} on administrative-judgement
+enforcement, including a Colab upload-path fallback). If no external document is
+found --- as in a fresh clone of this repository, where that thesis file is
+deliberately \emph{not} distributed --- it falls back to \texttt{DEFAULT\_CORPUS},
+two short embedded English paragraphs about BM25 and RAG. The document collection
+is therefore user-supplied at run time by design; the repository contains the
+\emph{system}, not the private thesis corpus.
+
+\subsection{Stage 1 --- Okapi BM25 retriever (cell 6, first class)}
+
+\texttt{OkapiBM25Retriever} precomputes tokenised documents, lengths, average
+length $\overline{dl}$, and document frequencies. For a query $q$ it scores each
+document by $\mathrm{BM25}(q,d) = \sum_{t \in q} \mathrm{IDF}(t)\cdot
+\frac{\mathrm{num}(t,d)}{\mathrm{den}(t,d)}$, where
+$\mathrm{num}(t,d) = \mathrm{tf}(t,d)\,(k_1+1)$ and
+$\mathrm{den}(t,d) = \mathrm{tf}(t,d) + k_1\big(1-b+b\,|d|/\overline{dl}\big)$,
+with $k_1 = 1.5$, $b = 0.75$, and the smoothed IDF
+$\log\!\big(\frac{N-n_t+0.5}{\,n_t+0.5\,}+1\big)$, returning the top-4 chunks with
+their scores \cite{robertson2009}.
+
+\subsection{Stage 2 --- Generative reader with extractive fallback (cell 6)}
+
+\texttt{LocalRAGGenerator} loads \texttt{Qwen/Qwen2.5-3B-Instruct} via Hugging Face
+\texttt{transformers} (\texttt{AutoTokenizer} / \texttt{AutoModelForCausalLM},
+\texttt{device\_map="auto"}) --- an open-source model, so no API key is needed.
+The prompt (Arabic system instruction) presents the retrieved chunks with their
+ids and asks for a clear, ordered, citation-backed answer using \emph{only} those
+chunks, explicitly forbidding invention when evidence is absent; generation uses
+\texttt{max\_new\_tokens=350}, temperature 0.2, top-$p$ 0.9. If the model cannot be
+loaded (e.g.\ CPU-only without weights), the generator falls back to an extractive
+mode: it ranks sentences of the retrieved chunks by normalised-token overlap with
+the question and returns the top three as a cited bullet answer.
+
+\subsection{System class and demo queries (cells 7--10)}
+
+\texttt{LocalRAGSystem.answer} runs the full loop: retrieve top-4 $\rightarrow$ print
+ranked chunks with BM25 scores $\rightarrow$ generate (or extract) the answer
+$\rightarrow$ print it with its mode. If every score is 0 it reports
+``insufficient evidence'' instead of fabricating an answer. Cell~8 instantiates the
+system on the loaded corpus and asks two sample Arabic questions about obstacles to
+enforcing administrative judgements and the conditions of the coercive fine
+(\emph{gharama tahdidiya}); cell~10 is an editable interactive query cell.
+
+% ================================
+\section{Local verification run}
+% ================================
+
+The retriever and fallback reader were executed locally (no LLM download) on the
+embedded default corpus. Table~\ref{tab:bm25} reports the outcome, which also
+demonstrates the corpus behaviour described above.
+
+\begin{table}[h]
+\centering
+\caption{Local verification: BM25 top-1 scores on the embedded default corpus
+(no external thesis document present).}
+\label{tab:bm25}
+\small
+\begin{tabular}{@{}p{7.4cm}p{7.3cm}@{}}
+\toprule
+\textbf{Question} & \textbf{Top retrieval (BM25 score)} \\
+\midrule
+``What is Okapi BM25 and how does it improve on TF-IDF?'' & Doc-1 \emph{Okapi BM25 Retrieval} --- \textbf{2.3001} (Doc-2: 0.1793) \\
+``How does retrieval-augmented generation avoid hallucinating answers?'' & Doc-2 \emph{RAG} --- \textbf{0.6818} (Doc-1: 0.0) \\
+Arabic: effects/obstacles of enforcing administrative judgements & 0.0 on both fallback docs $\rightarrow$ ``insufficient evidence'' (correct: requires the user's thesis corpus) \\
+Arabic: conditions of the coercive fine; guarantees of enforcement & 0.0 on both fallback docs $\rightarrow$ ``insufficient evidence'' (same reason) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With \texttt{use\_llm=False}, the extractive fallback answered the first English
+question with the two cited source sentences (Doc-1 on term saturation
+$k_1 \in [1.2, 2.0]$ and length normalisation $b = 0.75$; Doc-2 on top-$K$ passage
+retrieval feeding a generative LLM), mode: \emph{Multi-Sentence Extractive
+Fallback}. The full generative path (Qwen2.5-3B) is intended for the Colab T4 GPU
+environment of cell~8 and was not downloaded for this local check.
+
+% ================================
+\section{How to run}
+% ================================
+
+Open \texttt{code/qa\_system\_demo.ipynb} in Google Colab (T4 GPU recommended) and
+run all cells. Upload your documents to Colab Files (the notebook looks for the
+thesis \texttt{.docx} configured in cell~4, or indexes a \texttt{docs/} folder), or
+run as-is on the embedded default corpus. CPU-only options: switch
+\texttt{model\_name} to \texttt{Qwen/Qwen2.5-1.5B-Instruct}, or instantiate
+\texttt{LocalRAGSystem(CORPUS, use\_llm=False)} for the extractive fallback.
+The same code is provided as \texttt{code/qa\_system\_demo.py}. Open
+\texttt{presentation/Topic\_9\_Question\_Answering\_QA\_Theory\_Algorithms\_Demo.html}
+in any browser for the slides (internet recommended for its CDN libraries).
+
+% ================================
+\section{Limitations}
+% ================================
+
+\begin{itemize}
+  \item Retrieval is purely lexical: Arabic morphology, synonyms and paraphrases
+        unseen in the corpus score 0 (demonstrated in Table~\ref{tab:bm25}); dense
+        retrieval (DPR-style) from the slides is not implemented.
+  \item The generative reader can still hallucinate despite the grounding prompt;
+        the notebook computes no EM/F1 or faithfulness metrics (evaluation is
+        qualitative, via its sample questions), unlike the slide-level discussion.
+  \item The user's thesis corpus is external and not redistributed in this
+        repository; out of the box only the two-paragraph default corpus is indexed.
+  \item The 3B generator requires a GPU for comfortable Colab use; first run
+        downloads several GB of weights from the Hugging Face Hub.
+\end{itemize}
+
+% ================================
+\section*{References}
+\addcontentsline{toc}{section}{References}
+% ================================
+
+\begin{thebibliography}{9}
+\bibitem{robertson2009} S.~Robertson and H.~Zaragoza.
+  The probabilistic relevance framework: BM25 and beyond.
+  \emph{Foundations and Trends in Information Retrieval}, 3(4):333--389, 2009.
+
+\bibitem{rajpurkar2016} P.~Rajpurkar, J.~Zhang, K.~Lopyrev, and P.~Liang.
+  SQuAD: 100,000+ questions for machine comprehension of text.
+  In \emph{Proceedings of EMNLP}, 2016.
+
+\bibitem{devlin2019} J.~Devlin, M.-W. Chang, K.~Lee, and K.~Toutanova.
+  BERT: pre-training of deep bidirectional transformers for language understanding.
+  In \emph{Proceedings of NAACL-HLT}, 2019.
+
+\bibitem{lewis2020} P.~Lewis, E.~Perez, A.~Piktus, et al.
+  Retrieval-augmented generation for knowledge-intensive NLP tasks.
+  In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2020.
+
+\bibitem{karpukhin2020} V.~Karpukhin, B.~O\u{g}uz, S.~Min, et al.
+  Dense passage retrieval for open-domain question answering.
+  In \emph{Proceedings of EMNLP}, 2020.
+
+\bibitem{qwen2024} Qwen Team.
+  Qwen2.5 technical report. \emph{arXiv preprint arXiv:2412.15115}, 2024.
+\end{thebibliography}
+
+\end{document}

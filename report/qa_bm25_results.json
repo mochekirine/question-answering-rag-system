@@ -1,0 +1,77 @@
+[
+  {
+    "question": "ما المقصود بعوارض تنفيذ الأحكام القضائية الإدارية؟",
+    "ranked": [
+      {
+        "id": "Doc-1",
+        "title": "Okapi BM25 Retrieval",
+        "score": 0.0
+      },
+      {
+        "id": "Doc-2",
+        "title": "Retrieval-Augmented Generation (RAG)",
+        "score": 0.0
+      }
+    ]
+  },
+  {
+    "question": "ما هي شروط الغرامة التهديدية؟",
+    "ranked": [
+      {
+        "id": "Doc-1",
+        "title": "Okapi BM25 Retrieval",
+        "score": 0.0
+      },
+      {
+        "id": "Doc-2",
+        "title": "Retrieval-Augmented Generation (RAG)",
+        "score": 0.0
+      }
+    ]
+  },
+  {
+    "question": "ما هي ضمانات تنفيذ الأحكام القضائية الإدارية؟",
+    "ranked": [
+      {
+        "id": "Doc-1",
+        "title": "Okapi BM25 Retrieval",
+        "score": 0.0
+      },
+      {
+        "id": "Doc-2",
+        "title": "Retrieval-Augmented Generation (RAG)",
+        "score": 0.0
+      }
+    ]
+  },
+  {
+    "question": "What is Okapi BM25 and how does it improve on TF-IDF?",
+    "ranked": [
+      {
+        "id": "Doc-1",
+        "title": "Okapi BM25 Retrieval",
+        "score": 2.3001
+      },
+      {
+        "id": "Doc-2",
+        "title": "Retrieval-Augmented Generation (RAG)",
+        "score": 0.1793
+      }
+    ]
+  },
+  {
+    "question": "How does retrieval-augmented generation avoid hallucinating answers?",
+    "ranked": [
+      {
+        "id": "Doc-2",
+        "title": "Retrieval-Augmented Generation (RAG)",
+        "score": 0.6818
+      },
+      {
+        "id": "Doc-1",
+        "title": "Okapi BM25 Retrieval",
+        "score": 0.0
+      }
+    ]
+  }
+]
